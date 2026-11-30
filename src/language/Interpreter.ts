@@ -648,6 +648,7 @@ export class Interpreter {
                 instance.variables.set("x", 0);
                 instance.variables.set("y", 0);
                 instance.variables.set("direction", 0);
+                instance.variables.set("color", "sky")
             }
 
             this.nextEntityId++;
@@ -1060,29 +1061,22 @@ export class Interpreter {
             );
         }
 
-        for (const statement of askStatement.body) {
-            for (const instance of instances) {
-                this.localVariablesStack.push(
-                    instance.variables
+        for (const instance of instances) {
+            this.localVariablesStack.push(
+                instance.variables
+            );
+
+            this.entityContextStack.push(
+                instance
+            );
+
+            try {
+                this.executeFunctionCall(
+                    askStatement.call
                 );
-
-                this.entityContextStack.push(
-                    instance
-                );
-
-                try {
-                    const result =
-                        this.executeStatement(
-                            statement
-                        );
-
-                    if (result.type !== "normal") {
-                        return result;
-                    }
-                } finally {
-                    this.entityContextStack.pop();
-                    this.localVariablesStack.pop();
-                }
+            } finally {
+                this.entityContextStack.pop();
+                this.localVariablesStack.pop();
             }
         }
 
@@ -1520,6 +1514,65 @@ export class Interpreter {
         };
     }
 
+    public getAllAgentColors():
+        Uint32Array<ArrayBuffer> {
+        let agentCount = 0;
+
+        for (
+            const [entityName, entityDeclaration]
+            of this.entityDeclarations
+        ) {
+            if (
+                entityDeclaration.entityType !== "agent"
+            ) {
+                continue;
+            }
+
+            const instances =
+                this.entityInstances.get(entityName)!;
+
+            agentCount += instances.length;
+        }
+
+        const colors =
+            new Uint32Array(agentCount);
+
+        let outputIndex = 0;
+
+        for (
+            const [entityName, entityDeclaration]
+            of this.entityDeclarations
+        ) {
+            if (
+                entityDeclaration.entityType !== "agent"
+            ) {
+                continue;
+            }
+
+            const instances =
+                this.entityInstances.get(entityName)!;
+
+            for (const instance of instances) {
+                const color =
+                    instance.variables.get("color");
+
+                if (typeof color !== "string") {
+                    throw new Error(
+                        `Agent entity "${entityName}" musí mať ` +
+                            `textovú vlastnosť "color".`
+                    );
+                }
+
+                colors[outputIndex] =
+                    this.getColorValue(color);
+
+                outputIndex++;
+            }
+        }
+
+        return colors;
+    }
+
     private getPatchDeclaration(): EntityDeclaration {
         let patchDeclaration: EntityDeclaration | null = null;
 
@@ -1815,9 +1868,9 @@ export class Interpreter {
     private executePatchValueAtAngle(
         functionCall: FunctionCall
     ): RuntimeValue {
-        if (functionCall.arguments.length !== 3) {
+        if (functionCall.arguments.length !== 2) {
             throw new Error(
-                'Funkcia "patch_value_at_angle" očakáva presne 3 argumenty.'
+                'Funkcia "patch_value_at_angle" očakáva presne 2 argumenty.'
             );
         }
 
@@ -1831,11 +1884,6 @@ export class Interpreter {
                 functionCall.arguments[1]
             );
 
-        const distance =
-            this.evaluateExpression(
-                functionCall.arguments[2]
-            );
-
         if (typeof propertyName !== "string") {
             throw new Error(
                 'Prvý argument funkcie "patch_value_at_angle" musí byť text.'
@@ -1845,18 +1893,6 @@ export class Interpreter {
         if (typeof relativeAngle !== "number") {
             throw new Error(
                 'Druhý argument funkcie "patch_value_at_angle" musí byť číslo.'
-            );
-        }
-
-        if (typeof distance !== "number") {
-            throw new Error(
-                'Tretí argument funkcie "patch_value_at_angle" musí byť číslo.'
-            );
-        }
-
-        if (distance < 0) {
-            throw new Error(
-                'Vzdialenosť vo funkcii "patch_value_at_angle" nesmie byť záporná.'
             );
         }
 
@@ -1914,7 +1950,7 @@ export class Interpreter {
             absoluteAngle * Math.PI / 180;
 
         const distanceInPixels =
-            distance * this.patchCellSize;
+            this.patchCellSize;
 
         const targetX =
             x + Math.cos(radians) * distanceInPixels;
@@ -2310,6 +2346,54 @@ export class Interpreter {
         return null;
     }
 
+    private getColorValue(color: string): number {
+        switch (color) {
+            case "black":
+                return 0x111827;
+
+            case "white":
+                return 0xf8fafc;
+
+            case "gray":
+                return 0x64748b;
+
+            case "red":
+                return 0xef4444;
+
+            case "orange":
+                return 0xf97316;
+
+            case "yellow":
+                return 0xeab308;
+
+            case "green":
+                return 0x22c55e;
+
+            case "cyan":
+                return 0x22d3ee;
+
+            case "sky":
+                return 0x38bdf8;
+
+            case "blue":
+                return 0x2563eb;
+
+            case "violet":
+                return 0xa855f7;
+
+            case "pink":
+                return 0xec4899;
+
+            case "brown":
+                return 0x92400e;
+
+            default:
+                throw new Error(
+                    `Neznáma farba "${color}".`
+                );
+        }
+    }
+
     public getPatchColors(): Uint32Array<ArrayBuffer> {
         const patchDeclaration =
             this.getPatchDeclaration();
@@ -2335,41 +2419,7 @@ export class Interpreter {
                     'Vlastnosť "color" patchu musí byť text.'
                 );
             }
-
-            switch (color) {
-                case "black":
-                    patchColors[i] = 0x111827;
-                    break;
-
-                case "green":
-                    patchColors[i] = 0x22c55e;
-                    break;
-
-                case "violet":
-                    patchColors[i] = 0xa855f7;
-                    break;
-
-                case "cyan":
-                    patchColors[i] = 0x22d3ee;
-                    break;
-
-                case "sky":
-                    patchColors[i] = 0x38bdf8;
-                    break;
-
-                case "blue":
-                    patchColors[i] = 0x2563eb;
-                    break;
-                
-                case "red":
-                    patchColors[i] = 0xef4444;
-                    break;
-
-                default:
-                    throw new Error(
-                        `Neznáma farba patchu "${color}".`
-                    );
-            }
+            patchColors[i] =this.getColorValue(color);
         }
 
         return patchColors;

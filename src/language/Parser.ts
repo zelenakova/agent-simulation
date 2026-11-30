@@ -459,18 +459,28 @@ export class Parser {
 
         const target = this.parseExpression();
 
+        this.check(TokenKind.SYMBOL, ",");
+        this.currentToken = this.lexer.scan();
+
+        this.check(TokenKind.WORD);
+
+        const functionName = this.currentToken.token;
+        this.currentToken = this.lexer.scan();
+
+        const call = this.parseFunctionCall(
+            functionName
+        );
+
         this.check(TokenKind.SYMBOL, ")");
         this.currentToken = this.lexer.scan();
 
-        this.check(TokenKind.SYMBOL, ":");
+        this.check(TokenKind.NEWLINE);
         this.currentToken = this.lexer.scan();
-
-        const body = this.parseBlock();
 
         return {
             type: "AskStatement",
             target,
-            body,
+            call,
         };
     }
 

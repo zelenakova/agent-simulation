@@ -156,9 +156,9 @@ export interface ForStatement {
 }
 
 export interface AskStatement {
-	type: "AskStatement";
-	target: Expression;
-	body: Statement[];
+    type: "AskStatement";
+    target: Expression;
+    call: FunctionCall;
 }
 
 export type EntityType =

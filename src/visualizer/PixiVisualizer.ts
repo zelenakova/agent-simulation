@@ -75,12 +75,17 @@ export class PixiVisualizer {
 	private renderAgents(snapshot: SimulationSnapshot): void {
 		this.agentGraphics.clear();
 
-		this.agentGraphics.fill("#38bdf8");
-
 		for (let i = 0; i < snapshot.agentCount; i++) {
-			this.agentGraphics.circle(snapshot.x[i], snapshot.y[i], 2);
-		}
+			const color =
+				snapshot.agentColors[i];
 
-		this.agentGraphics.fill();
+			this.agentGraphics
+				.circle(
+					snapshot.x[i],
+					snapshot.y[i],
+					2
+				)
+				.fill(color);
+		}
 	}
 }

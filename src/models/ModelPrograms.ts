@@ -61,9 +61,9 @@ agent Ant:
         carrying = False
 
     def uphill_chemical():
-        ahead = patch_value_at_angle("chemical", 0, 1)
-        right = patch_value_at_angle("chemical", 45, 1)
-        left = patch_value_at_angle("chemical", -45, 1)
+        ahead = patch_value_at_angle("chemical", 0)
+        right = patch_value_at_angle("chemical", 45)
+        left = patch_value_at_angle("chemical", -45)
 
         if right > ahead or left > ahead:
             if right > left:
@@ -72,9 +72,9 @@ agent Ant:
                 turn(-45)
 
     def uphill_nest_scent():
-        ahead = patch_value_at_angle("nestScent", 0, 1)
-        right = patch_value_at_angle("nestScent", 45, 1)
-        left = patch_value_at_angle("nestScent", -45, 1)
+        ahead = patch_value_at_angle("nestScent", 0)
+        right = patch_value_at_angle("nestScent", 45)
+        left = patch_value_at_angle("nestScent", -45)
 
         if right > ahead or left > ahead:
             if right > left:
@@ -135,14 +135,12 @@ agent Ant:
 ants = create(Ant, 500)
 
 def go():
-    ask(ants):
-        move()
+    ask(ants, move())
 
     diffuse("chemical", 0.15)
     evaporate("chemical", 0.02)
 
-    ask(Ground):
-        recolor()
+    ask(Ground, recolor())
 
 `,
 
@@ -151,7 +149,7 @@ def go():
 patch Forest:
     def setup():
         state = "empty"
-        nextState = "empty"
+        burningNeighbors = 0
         color = "black"
         value = 1
 
@@ -161,39 +159,33 @@ patch Forest:
         if patchX == 0:
             state = "burning"
 
-        nextState = state
         recolor()
 
-    def prepare_next_state():
-        nextState = state
+    def count_burning_neighbors():
+        burningNeighbors = count_neighbors4("state", "burning")
 
+    def update():
         if state == "tree":
-            burningNeighbors = count_neighbors4("state", "burning")
-
             if burningNeighbors > 0:
-                nextState = "burning"
+                state = "burning"
         elif state == "burning":
-            nextState = "empty"
+            state = "empty"
 
-    def apply_next_state():
-        state = nextState
         recolor()
 
     def recolor():
         if state == "tree":
             color = "green"
-            value = 1
         elif state == "burning":
             color = "red"
-            value = 1
         else:
             color = "black"
-            value = 1
+
+        value = 1
 
 def go():
-    ask(Forest):
-        prepare_next_state()
-        apply_next_state()
+    ask(Forest, count_burning_neighbors())
+    ask(Forest, update())
 `,
 
 	slime: `patch Ground:
@@ -226,9 +218,9 @@ agent SlimeCell:
         if chemicalHere < 0.5:
             return
 
-        ahead = patch_value_at_angle("chemical", 0, 1)
-        right = patch_value_at_angle("chemical", 45, 1)
-        left = patch_value_at_angle("chemical", -45, 1)
+        ahead = patch_value_at_angle("chemical", 0)
+        right = patch_value_at_angle("chemical", 45)
+        left = patch_value_at_angle("chemical", -45)
 
         if right > ahead or left > ahead:
             if right > left:
@@ -253,40 +245,34 @@ agent SlimeCell:
 cells = create(SlimeCell, 400)
 
 def go():
-    ask(cells):
-        move()
+    ask(cells, move())
 
     diffuse("chemical", 1)
     evaporate("chemical", 0.1)
 
-    ask(Ground):
-        recolor()`,
+    ask(Ground, recolor())`,
 
-	life: `patch Cell:
+	life: `density = 35
+
+patch Cell:
     def setup():
-        alive = random(100) < 35
-        nextAlive = alive
+        alive = random(100) < density
+        liveNeighbors = 0
         value = 1
+        recolor()
 
-        if alive:
-            color = "green"
-        else:
-            color = "black"
+    def count_live_neighbors():
+        liveNeighbors = count_neighbors("alive", True)
 
-    def prepare_next_state():
-        livingNeighbors = count_neighbors("alive", True)
-        nextAlive = alive
+    def update():
+        if liveNeighbors == 3:
+            alive = True
+        elif liveNeighbors != 2:
+            alive = False
 
-        if alive:
-            if livingNeighbors < 2 or livingNeighbors > 3:
-                nextAlive = False
-        else:
-            if livingNeighbors == 3:
-                nextAlive = True
+        recolor()
 
-    def apply_next_state():
-        alive = nextAlive
-
+    def recolor():
         if alive:
             color = "green"
         else:
@@ -295,9 +281,8 @@ def go():
         value = 1
 
 def go():
-    ask(Cell):
-        prepare_next_state()
-        apply_next_state()`,
+    ask(Cell, count_live_neighbors())
+    ask(Cell, update())`,
 } as const;
 
 export type ModelName =

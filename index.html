@@ -2,10 +2,12 @@
 <html lang="sk">
 	<head>
 		<meta charset="UTF-8" />
+
 		<meta
 			name="viewport"
 			content="width=device-width, initial-scale=1.0"
 		/>
+
 		<title>Agentová simulácia</title>
 	</head>
 
@@ -35,7 +37,6 @@
 					></div>
 
 					<aside class="model-panel">
-
 						<button
 							class="model-button"
 							data-model="ants"
@@ -67,20 +68,368 @@
 				</div>
 
 				<div class="program-toolbar">
-					<button id="loadProgramButton">
-						Načítať program
-					</button>
-
 					<span id="languageMessage"></span>
 				</div>
 
 				<div class="code-panel">
-					<h2>Program</h2>
+					<div class="code-panel-header">
+						<div class="code-panel-left">
+							<h2>Program</h2>
+
+							<div class="code-editor-actions">
+								<button
+									id="undoCodeButton"
+									title="Späť"
+									aria-label="Späť"
+								>
+									↶
+								</button>
+
+								<button
+									id="redoCodeButton"
+									title="Znova"
+									aria-label="Znova"
+								>
+									↷
+								</button>
+								<button id="resetCodeButton">
+									Obnoviť kód
+								</button>
+							</div>
+						</div>
+
+						<button id="loadProgramButton">
+							Načítať program
+						</button>
+					</div>
 
 					<textarea
 						id="codeEditor"
 						spellcheck="false"
 					></textarea>
+
+					<details class="language-help">
+						<summary>
+							Pomocník jazyka
+						</summary>
+
+						<div class="language-help-content">
+							<section class="language-help-section">
+								<h3>Základná syntax</h3>
+
+								<div class="help-item">
+									<h4>Komentár</h4>
+
+									<pre><code># Toto je komentár</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>Priradenie hodnoty</h4>
+
+									<pre><code>energy = 100</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>Funkcia</h4>
+
+									<pre><code>def go():
+    move_forward(1)</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>Podmienka</h4>
+
+									<pre><code>if energy > 0:
+    move_forward(1)</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>Logické operátory</h4>
+
+									<pre><code>and
+or
+not</code></pre>
+								</div>
+
+								<p class="help-note">
+									Bloky programu sa odsadzujú
+									štyrmi medzerami alebo tabulátorom.
+								</p>
+							</section>
+
+							<section class="language-help-section built-in-variables">
+								<h3>Vstavané premenné agentov</h3>
+
+								<div class="help-item">
+									<h4>
+										<code>x</code>
+										- Vodorovná súradnica agenta.
+									</h4>
+
+									<pre><code>x = 450</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>
+										<code>y</code>
+										- Zvislá súradnica agenta.
+									</h4>
+
+									<pre><code>y = 300</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>
+										<code>direction</code>
+										- Smer natočenia agenta v stupňoch.
+									</h4>
+
+									<pre><code>direction = random(360)</code></pre>
+								</div>
+							</section>
+
+							<section class="language-help-section built-in-variables">
+								<h3>Vstavané premenné patchov</h3>
+
+								<div class="help-item">
+									<h4>
+										<code>patchX</code>
+										- Vodorovná pozícia patchu v mriežke.
+									</h4>
+
+									<pre><code>if patchX &lt; 10:
+	color = "blue"</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>
+										<code>patchY</code>
+										- Zvislá pozícia patchu v mriežke.
+									</h4>
+
+									<pre><code>if patchY &lt; 10:
+	color = "green"</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>
+										<code>value</code>
+										- Určuje intenzitu zobrazenia farby patchu.
+									</h4>
+
+									<pre><code>value = 1</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>
+										<code>color</code>
+										- Určuje farbu patchu.
+									</h4>
+
+									<p>
+										Podporované farby:
+										<code>black</code>,
+										<code>white</code>,
+										<code>gray</code>,
+										<code>red</code>,
+										<code>orange</code>,
+										<code>yellow</code>,
+										<code>green</code>,
+										<code>cyan</code>,
+										<code>sky</code>,
+										<code>blue</code>,
+										<code>violet</code>,
+										<code>pink</code>,
+										<code>brown</code>.
+									</p>
+
+									<pre><code>color = "orange"</code></pre>
+								</div>
+							</section>
+
+							<section class="language-help-section built-in-functions">
+								<h3>Vstavané funkcie</h3>
+
+								<div class="help-item">
+									<h4>
+										<code>create(entity, count)</code>
+											- Vytvorí zadaný počet
+											agentov určitého typu.
+									</h4>
+
+									<pre><code>create(Ant, 100)</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>
+										<code>ask(entity, function())</code>
+										- Vykoná zadanú funkciu pre každého. 
+										Každý agent vykoná celú funkciu
+										pred prechodom na ďalšieho agenta.
+									</h4>
+
+									<pre><code>ask(ants, move())</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>
+										<code>move_forward(distance)</code>
+											- Posunie agenta dopredu
+											o zadanú vzdialenosť.
+									</h4>
+
+									<pre><code>move_forward(1)</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>
+										<code>turn(angle)</code>
+											- Otočí agenta o zadaný
+											počet stupňov. Kladný uhol
+											ho otočí doprava a záporný
+											doľava.
+									</h4>
+
+									<pre><code>turn(30)</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>
+										<code>can_move(distance)</code>
+											- Zistí, či agent môže
+											prejsť zadanú vzdialenosť
+											bez opustenia sveta.
+									</h4>
+
+									<pre><code>if can_move(1):
+    move_forward(1)</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>
+										<code>random(maximum)</code>
+											- Vráti náhodné celé číslo
+											od nuly po číslo o 1 menšie ako
+											zadaná horná hranica.
+									</h4>
+
+									<pre><code>number = random(10)</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>
+										<code>random(minimum, maximum)</code>
+											- Vráti náhodné celé číslo
+											od dolnej hranice po číslo o 1
+											menšie ako horná hranica.
+									</h4>
+
+									<pre><code>number = random(5, 10)</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>
+										<code>patch_value(property)</code>
+											- Vráti hodnotu zvolenej
+											vlastnosti patchu, na ktorom
+											sa agent nachádza.
+									</h4>
+
+									<pre><code>chemical = patch_value("chemical")</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>
+										<code>set_patch_value(property, value)</code>
+											- Nastaví vlastnosť patchu,
+											na ktorom sa agent nachádza.
+									</h4>
+
+									<pre><code>set_patch_value("chemical", 60)</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>
+										<code>patch_value_at_angle(property, angle)</code>
+											- Vráti hodnotu vlastnosti
+											susedného patchu v zadanom uhle
+											vzhľadom na smer agenta.
+									</h4>
+
+									<pre><code>value = patch_value_at_angle("chemical", 45)</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>
+										<code>diffuse(property, rate)</code>
+											- Rozptýli časť hodnoty
+											zvolenej vlastnosti medzi
+											susedné patche. Miera musí
+											byť od 0 do 1.
+									</h4>
+
+									<pre><code>diffuse("chemical", 0.5)</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>
+										<code>evaporate(property, rate)</code>
+											- Zníži hodnotu zvolenej
+											vlastnosti na všetkých
+											patchoch. Miera musí byť
+											od 0 do 1.
+									</h4>
+
+									<pre><code>evaporate("chemical", 0.05)</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>
+										<code>distance_to(x, y)</code>
+											- Vráti vzdialenosť
+											aktuálneho agenta alebo
+											patchu od zadaných súradníc.
+									</h4>
+
+									<pre><code>distance = distance_to(10, 20)</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>
+										<code>face(x, y)</code>
+											- Natočí agenta smerom
+											k zadaným súradniciam.
+									</h4>
+
+									<pre><code>face(450, 300)</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>
+										<code>count_neighbors4(property, value)</code>
+											- Spočíta susedné patche
+											so zadanou hodnotou.
+											Kontroluje štyroch susedov:
+											hore, dole, vľavo a vpravo.
+									</h4>
+
+									<pre><code>count = count_neighbors4("state", 1)</code></pre>
+								</div>
+
+								<div class="help-item">
+									<h4>
+										<code>count_neighbors(property, value)</code>
+											- Spočíta susedné patche
+											so zadanou hodnotou.
+											Kontroluje všetkých osem
+											susedov vrátane diagonálnych.
+									</h4>
+
+									<pre><code>count = count_neighbors("state", 1)</code></pre>
+								</div>
+							</section>
+						</div>
+					</details>
 				</div>
 			</div>
 		</div>
