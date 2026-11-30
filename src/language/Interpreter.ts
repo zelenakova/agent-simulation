@@ -34,6 +34,9 @@ type ExecutionResult =
 		type: "continue";
 	};
 
+class AgentDiedSignal {
+}
+
 export class Interpreter {
 	private globalVariables: Variables;
     private localVariablesStack: Variables[];
@@ -279,6 +282,10 @@ export class Interpreter {
                         );
                     }
 
+                    	if (!value.alive) {
+                            continue;
+                        }
+
                     this.localVariablesStack.push(
                         value.variables
                     );
@@ -503,6 +510,10 @@ export class Interpreter {
 	        return this.executeCountNeighbors(functionCall);
         }
 
+        if (functionCall.name === "die") {
+	        return this.executeDie(functionCall);
+        }
+
         const currentEntity = this.getCurrentEntity();
 
         if (currentEntity !== null) {
@@ -642,6 +653,7 @@ export class Interpreter {
                 id: this.nextEntityId,
                 entityName,
                 variables: new Variables(),
+                alive: true,
             };
 
             if (entityDeclaration.entityType === "agent") {
@@ -902,6 +914,12 @@ export class Interpreter {
                     `Príkaz "continue" možno použiť iba vo vnútri cyklu.`
                 );
             }
+        } catch (error) {
+            if (
+                !(error instanceof AgentDiedSignal)
+            ) {
+                throw error;
+            }
         } finally {
             this.entityContextStack.pop();
             this.localVariablesStack.pop();
@@ -1062,6 +1080,10 @@ export class Interpreter {
         }
 
         for (const instance of instances) {
+            if (!instance.alive) {
+                continue;
+            }
+
             this.localVariablesStack.push(
                 instance.variables
             );
@@ -1074,6 +1096,12 @@ export class Interpreter {
                 this.executeFunctionCall(
                     askStatement.call
                 );
+            } catch (error) {
+                if (
+                    !(error instanceof AgentDiedSignal)
+                ) {
+                    throw error;
+                }
             } finally {
                 this.entityContextStack.pop();
                 this.localVariablesStack.pop();
@@ -1105,7 +1133,15 @@ export class Interpreter {
             throw new Error(`Entita "${name}" neexistuje.`);
         }
 
-        return instances.length;
+        let count = 0;
+
+        for (const instance of instances) {
+            if (instance.alive) {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     public setGlobalVariable(
@@ -1380,6 +1416,7 @@ export class Interpreter {
                     id: this.nextEntityId,
                     entityName,
                     variables: new Variables(),
+                    alive: true,
                 };
 
                 this.nextEntityId++;
@@ -1465,7 +1502,11 @@ export class Interpreter {
             const instances =
                 this.entityInstances.get(entityName)!;
 
-            agentCount += instances.length;
+            for (const instance of instances) {
+                if (instance.alive) {
+                    agentCount++;
+                }
+            }
         }
 
         const x = new Float32Array(agentCount);
@@ -1485,6 +1526,9 @@ export class Interpreter {
                 this.entityInstances.get(entityName)!;
 
             for (const instance of instances) {
+                if (!instance.alive) {
+                    continue;
+                }
                 const positionX =
                     instance.variables.get("x");
 
@@ -1531,7 +1575,11 @@ export class Interpreter {
             const instances =
                 this.entityInstances.get(entityName)!;
 
-            agentCount += instances.length;
+            for (const instance of instances) {
+                if (instance.alive) {
+                    agentCount++;
+                }
+            }
         }
 
         const colors =
@@ -1553,6 +1601,9 @@ export class Interpreter {
                 this.entityInstances.get(entityName)!;
 
             for (const instance of instances) {
+                if (!instance.alive) {
+                    continue;
+                }
                 const color =
                     instance.variables.get("color");
 
@@ -2679,6 +2730,43 @@ export class Interpreter {
         }
 
         return count;
+    }
+
+    private executeDie(
+        functionCall: FunctionCall
+    ): never {
+        if (functionCall.arguments.length !== 0) {
+            throw new Error(
+                'Funkcia "die" neočakáva žiadne argumenty.'
+            );
+        }
+
+        const currentEntity =
+            this.getCurrentEntity();
+
+        if (currentEntity === null) {
+            throw new Error(
+                'Funkciu "die" možno volať iba ' +
+                    'v kontexte konkrétneho agenta.'
+            );
+        }
+
+        const entityDeclaration =
+            this.getEntityDeclaration(
+                currentEntity.entityName
+            );
+
+        if (
+            entityDeclaration.entityType !== "agent"
+        ) {
+            throw new Error(
+                'Funkciu "die" možno volať iba pre agenta.'
+            );
+        }
+
+        currentEntity.alive = false;
+
+        throw new AgentDiedSignal();
     }
 
 }
