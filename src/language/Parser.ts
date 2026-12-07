@@ -256,22 +256,8 @@ export class Parser {
 
         this.currentToken = this.lexer.scan();
 
-        if (
-            this.currentToken.kind === TokenKind.SYMBOL &&
-            this.currentToken.token === "="
-        ) {
-            this.currentToken = this.lexer.scan();
-
-            const value = this.parseExpression();
-
-            this.check(TokenKind.NEWLINE);
-            this.currentToken = this.lexer.scan();
-
-            return {
-                type: "Assignment",
-                name,
-                value,
-            };
+        if (this.isAssignmentOperator()) {
+            return this.parseAssignmentAfterName(name);
         }
 
         if (
@@ -287,7 +273,7 @@ export class Parser {
         }
 
         throw new Error(
-            `Za slovom "${name}" sa očakávalo "=" alebo "(" ` +
+            `Za slovom "${name}" sa očakával operátor priradenia alebo "(" ` +
                 `na riadku ${startLine}, v stĺpci ${startColumn}.`
         );
     }
@@ -484,16 +470,46 @@ export class Parser {
         };
     }
 
+    private isAssignmentOperator(): boolean {
+        return (
+            this.currentToken.kind === TokenKind.SYMBOL &&
+            ["=", "+=", "-=", "*=", "/=", "%="].includes(this.currentToken.token)
+        );
+    }
+
     private parseAssignment(): Assignment {
         this.check(TokenKind.WORD);
 
         const name = this.currentToken.token;
         this.currentToken = this.lexer.scan();
 
-        this.check(TokenKind.SYMBOL, "=");
+        return this.parseAssignmentAfterName(name);
+    }
+
+    private parseAssignmentAfterName(name: string): Assignment {
+        if (!this.isAssignmentOperator()) {
+            const { line, column } = this.currentToken;
+            throw new Error(
+                `Očakával sa operátor priradenia na riadku ${line}, ` +
+                `v stĺpci ${column}.`
+            );
+        }
+
+        const assignmentOperator = this.currentToken.token;
         this.currentToken = this.lexer.scan();
 
-        const value = this.parseExpression();
+        let value = this.parseExpression();
+
+        if (assignmentOperator !== "=") {
+            const operator = assignmentOperator[0] as "+" | "-" | "*" | "/" | "%";
+
+            value = {
+                type: "BinaryExpression",
+                operator,
+                left: { type: "Identifier", name },
+                right: value,
+            };
+        }
 
         this.check(TokenKind.NEWLINE);
         this.currentToken = this.lexer.scan();

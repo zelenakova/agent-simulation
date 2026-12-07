@@ -226,7 +226,12 @@ export class Lexer {
                 (token === "=" ||
                     token === "!" ||
                     token === "<" ||
-                    token === ">") &&
+                    token === ">" ||
+                    token === "+" ||
+                    token === "-" ||
+                    token === "*" ||
+                    token === "/" ||
+                    token === "%") &&
                 this.look === "="
             ) {
                 token += this.look;

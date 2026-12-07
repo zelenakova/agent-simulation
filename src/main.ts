@@ -1,5 +1,10 @@
 import "./style.css";
 import { PixiVisualizer } from "./visualizer/PixiVisualizer";
+import { undo, redo, undoDepth, redoDepth } from "@codemirror/commands";
+import { EditorView, keymap } from "@codemirror/view";
+import { EditorSelection, EditorState, Prec } from "@codemirror/state";
+import { indentUnit } from "@codemirror/language";
+import { editorLanguage, editorHighlighting } from "./language/editorLanguage.ts";
 
 import type {
 	MainToWorkerMessage,
@@ -18,6 +23,7 @@ import {
 	type ModelName,
 } from "./models/ModelPrograms.ts";
 
+import { basicSetup } from "codemirror";
 
 const width = 900;
 const height = 600;
@@ -28,10 +34,47 @@ const container =
 		"#simulationContainer"
 	)!;
 
-const codeEditor =
-	document.querySelector<HTMLTextAreaElement>(
-		"#codeEditor"
-	)!;
+const codePanel = document.querySelector<HTMLDivElement>("#codePanel")!;
+const fullscreenCodeButton =
+	document.querySelector<HTMLButtonElement>("#fullscreenCodeButton")!;
+
+let pagePositionBeforeFullscreen: { x: number; y: number } | null = null;
+
+fullscreenCodeButton.onclick = async () => {
+	try {
+		if (document.fullscreenElement === codePanel) {
+			await document.exitFullscreen();
+		} else {
+			pagePositionBeforeFullscreen = {
+				x: window.scrollX,
+				y: window.scrollY,
+			};
+			await codePanel.requestFullscreen();
+		}
+	} catch (error) {
+		if (document.fullscreenElement !== codePanel) {
+			pagePositionBeforeFullscreen = null;
+		}
+		console.error("Nepodarilo sa prepnúť režim celej obrazovky.", error);
+	}
+};
+
+document.addEventListener("fullscreenchange", () => {
+	const isFullscreen = document.fullscreenElement === codePanel;
+	const label = isFullscreen ? "Ukončiť celú obrazovku" : "Na celú obrazovku";
+
+	fullscreenCodeButton.title = label;
+	fullscreenCodeButton.setAttribute("aria-label", label);
+
+	if (!isFullscreen && pagePositionBeforeFullscreen !== null) {
+		const { x, y } = pagePositionBeforeFullscreen;
+		pagePositionBeforeFullscreen = null;
+
+		requestAnimationFrame(() => {
+			window.scrollTo({ left: x, top: y, behavior: "instant" });
+		});
+	}
+});
 
 const undoCodeButton =
 	document.querySelector<HTMLButtonElement>(
@@ -63,265 +106,75 @@ const modelButtons =
 		".model-button"
 	);
 
+function insertIndentedNewline(view: EditorView): boolean {
+    view.dispatch(view.state.changeByRange(range => {
+        const line = view.state.doc.lineAt(range.from);
+        const beforeCursor = line.text.slice(0, range.from - line.from);
+        const indentation = beforeCursor.match(/^ */)?.[0] ?? "";
+        const extraIndent = beforeCursor.trimEnd().endsWith(":") ? "    " : "";
+        const insert = "\n" + indentation + extraIndent;
+
+        return {
+            changes: { from: range.from, to: range.to, insert },
+            range: EditorSelection.cursor(range.from + insert.length),
+        };
+    }), { scrollIntoView: true, userEvent: "input" });
+
+    return true;
+}
+
+const editorExtensions = [
+    basicSetup,
+	editorLanguage,
+	editorHighlighting,
+	indentUnit.of("    "),
+	Prec.high(keymap.of([
+		{ key: "Enter", run: insertIndentedNewline },
+		{
+			key: "Tab",
+			run: view => {
+				view.dispatch(view.state.replaceSelection("    "), {
+					scrollIntoView: true,
+					userEvent: "input",
+				});
+				return true;
+			},
+		},
+	])),
+    EditorView.theme({
+		"&": {
+			height: "420px",
+			backgroundColor: "#ffffff",
+			color: "#1f2937",
+		},
+		".cm-scroller": {
+			overflow: "auto",
+		},
+		".cm-gutters": {
+			backgroundColor: "#f3f4f6",
+			color: "#475569",
+			borderRight: "1px solid #d1d5db",
+		},
+		".cm-activeLine": {
+			backgroundColor: "transparent",
+		},
+		".cm-activeLineGutter": {
+			backgroundColor: "#eaf2ff",
+		},
+	}, { dark: false }),
+    EditorView.updateListener.of(({ state }) => {
+        updateCodeMirrorHistoryButtons(state);
+    }),
+];
+
+
+
+function updateCodeMirrorHistoryButtons(state: EditorState): void {
+    undoCodeButton.disabled = undoDepth(state) === 0;
+    redoCodeButton.disabled = redoDepth(state) === 0;
+}
 
 let selectedModel: ModelName = "ants";
-
-
-interface CodeHistoryEntry {
-	value: string;
-	selectionStart: number;
-	selectionEnd: number;
-	scrollTop: number;
-}
-
-
-let codeHistory: CodeHistoryEntry[] = [];
-let codeHistoryIndex = -1;
-
-let historyTimeout: number | null = null;
-
-
-function createHistoryEntry(
-	value: string
-): CodeHistoryEntry {
-	return {
-		value,
-		selectionStart:
-			codeEditor.selectionStart,
-		selectionEnd:
-			codeEditor.selectionEnd,
-		scrollTop:
-			codeEditor.scrollTop,
-	};
-}
-
-
-function updateHistoryButtons(): void {
-	undoCodeButton.disabled =
-		codeHistoryIndex <= 0;
-
-	redoCodeButton.disabled =
-		codeHistoryIndex >=
-		codeHistory.length - 1;
-}
-
-
-function addCodeHistory(
-	value: string
-): void {
-	const entry =
-		createHistoryEntry(value);
-
-	const currentEntry =
-		codeHistory[codeHistoryIndex];
-
-	if (
-		currentEntry !== undefined &&
-		currentEntry.value === value
-	) {
-		codeHistory[codeHistoryIndex] =
-			entry;
-
-		updateHistoryButtons();
-		return;
-	}
-
-	codeHistory =
-		codeHistory.slice(
-			0,
-			codeHistoryIndex + 1
-		);
-
-	codeHistory.push(entry);
-	codeHistoryIndex++;
-
-	updateHistoryButtons();
-}
-
-
-function saveCodeHistory(): void {
-	if (historyTimeout !== null) {
-		return;
-	}
-
-	historyTimeout = window.setTimeout(
-		() => {
-			addCodeHistory(
-				codeEditor.value
-			);
-
-			historyTimeout = null;
-		},
-		200
-	);
-}
-
-
-function cancelHistoryTimeout(): void {
-	if (historyTimeout === null) {
-		return;
-	}
-
-	window.clearTimeout(historyTimeout);
-	historyTimeout = null;
-}
-
-
-function resetCodeHistory(
-	value: string
-): void {
-	cancelHistoryTimeout();
-
-	codeHistory = [
-		createHistoryEntry(value),
-	];
-
-	codeHistoryIndex = 0;
-
-	updateHistoryButtons();
-}
-
-
-function restoreHistoryValue(): void {
-	const entry =
-		codeHistory[codeHistoryIndex];
-
-	if (entry === undefined) {
-		return;
-	}
-
-	codeEditor.value =
-		entry.value;
-
-	codeEditor.focus({
-		preventScroll: true,
-	});
-
-	codeEditor.setSelectionRange(
-		entry.selectionStart,
-		entry.selectionEnd
-	);
-
-	codeEditor.scrollTop =
-		entry.scrollTop;
-
-	updateHistoryButtons();
-}
-
-
-function undoCode(): void {
-	cancelHistoryTimeout();
-
-	addCodeHistory(
-		codeEditor.value
-	);
-
-	if (codeHistoryIndex <= 0) {
-		return;
-	}
-
-	codeHistoryIndex--;
-	restoreHistoryValue();
-}
-
-
-function redoCode(): void {
-	cancelHistoryTimeout();
-
-	if (
-		codeHistoryIndex >=
-		codeHistory.length - 1
-	) {
-		return;
-	}
-
-	codeHistoryIndex++;
-	restoreHistoryValue();
-}
-
-
-codeEditor.addEventListener(
-	"keydown",
-	(event: KeyboardEvent) => {
-		if (event.key === "Tab") {
-			event.preventDefault();
-
-			const selectionStart =
-				codeEditor.selectionStart;
-
-			const selectionEnd =
-				codeEditor.selectionEnd;
-
-			codeEditor.setRangeText(
-				"    ",
-				selectionStart,
-				selectionEnd,
-				"end"
-			);
-
-			saveCodeHistory();
-			return;
-		}
-
-		if (event.key === "Enter") {
-			event.preventDefault();
-
-			const selectionStart =
-				codeEditor.selectionStart;
-
-			const selectionEnd =
-				codeEditor.selectionEnd;
-
-			const textBeforeCursor =
-				codeEditor.value.slice(
-					0,
-					selectionStart
-				);
-
-			const lineStart =
-				textBeforeCursor.lastIndexOf(
-					"\n"
-				) + 1;
-
-			const currentLine =
-				textBeforeCursor.slice(
-					lineStart
-				);
-
-			const indentationMatch =
-				currentLine.match(/^ */);
-
-			const indentation =
-				indentationMatch?.[0] ?? "";
-
-			const additionalIndentation =
-				currentLine
-					.trimEnd()
-					.endsWith(":")
-					? "    "
-					: "";
-
-			codeEditor.setRangeText(
-				"\n" +
-					indentation +
-					additionalIndentation,
-				selectionStart,
-				selectionEnd,
-				"end"
-			);
-
-			saveCodeHistory();
-		}
-	}
-);
-
-
-codeEditor.addEventListener(
-	"input",
-	() => {
-		saveCodeHistory();
-	}
-);
 
 
 const visualizer =
@@ -337,23 +190,26 @@ await visualizer.initialize(
 const defaultSource =
 	modelPrograms.ants;
 
-codeEditor.value =
-	defaultSource;
+const editorView = new EditorView({
+    doc: defaultSource,
+    parent: document.querySelector<HTMLDivElement>("#codeMirrorHost")!,
+    extensions: editorExtensions,
+});
 
-codeEditor.setSelectionRange(0, 0);
-codeEditor.scrollTop = 0;
-
-resetCodeHistory(
-	defaultSource
-);
-
-
-console.log("Parsovaný program:");
-console.log(codeEditor.value);
-
+function setEditorCode(source: string): void {
+    editorView.dispatch({
+        changes: {
+            from: 0,
+            to: editorView.state.doc.length,
+            insert: source,
+        },
+        selection: { anchor: 0 },
+        scrollIntoView: true,
+    });
+}
 
 let parser =
-	new Parser(codeEditor.value);
+	new Parser(editorView.state.doc.toString());
 
 let program =
 	parser.parse();
@@ -399,9 +255,9 @@ const stepInterval = 50;
 
 function loadProgram(): void {
 	try {
-		const newParser =
+		const newParser = 
 			new Parser(
-				codeEditor.value
+				editorView.state.doc.toString()
 			);
 
 		const newProgram =
@@ -507,15 +363,11 @@ function selectModel(
 ): void {
 	selectedModel = modelName;
 
-	codeEditor.value =
-		modelPrograms[modelName];
-
-	codeEditor.setSelectionRange(0, 0);
-	codeEditor.scrollTop = 0;
-
-	resetCodeHistory(
-		codeEditor.value
-	);
+	editorView.setState(EditorState.create({
+		doc: modelPrograms[modelName],
+		extensions: editorExtensions,
+	}));
+	updateCodeMirrorHistoryButtons(editorView.state);
 
 	loadProgram();
 
@@ -777,46 +629,26 @@ document.querySelector<HTMLButtonElement>(
 
 
 loadProgramButton.onclick = () => {
-	cancelHistoryTimeout();
-
-	addCodeHistory(
-		codeEditor.value
-	);
-
-	loadProgram();
+    loadProgram();
 };
 
 
 undoCodeButton.onclick = () => {
-	undoCode();
+    undo(editorView);
+    editorView.focus();
 };
-
 
 redoCodeButton.onclick = () => {
-	redoCode();
+    redo(editorView);
+    editorView.focus();
 };
+
+updateCodeMirrorHistoryButtons(editorView.state);
 
 
 resetCodeButton.onclick = () => {
-	cancelHistoryTimeout();
-
-	addCodeHistory(
-		codeEditor.value
-	);
-
-	codeEditor.value =
-		modelPrograms[selectedModel];
-
-	codeEditor.setSelectionRange(0, 0);
-	codeEditor.scrollTop = 0;
-
-	addCodeHistory(
-		codeEditor.value
-	);
-
-	codeEditor.focus({
-		preventScroll: true,
-	});
+    setEditorCode(modelPrograms[selectedModel]);
+    editorView.focus();
 };
 
 

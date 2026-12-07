@@ -71,7 +71,7 @@
 					<span id="languageMessage"></span>
 				</div>
 
-				<div class="code-panel">
+				<div class="code-panel" id="codePanel">
 					<div class="code-panel-header">
 						<div class="code-panel-left">
 							<h2>Program</h2>
@@ -101,12 +101,15 @@
 						<button id="loadProgramButton">
 							Načítať program
 						</button>
+						<button
+							type="button"
+							id="fullscreenCodeButton"
+							title="Na celú obrazovku"
+							aria-label="Na celú obrazovku"
+						>⛶</button>
 					</div>
 
-					<textarea
-						id="codeEditor"
-						spellcheck="false"
-					></textarea>
+					<div id="codeMirrorHost"></div>
 
 					<details class="language-help">
 						<summary>
