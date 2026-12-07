@@ -46,7 +46,7 @@ export const editorLanguage = StreamLanguage.define({
 
         const word = stream.match(/[A-Za-z_][A-Za-z_0-9]*/);
 
-        if (word) {
+        if (Array.isArray(word)) {
             const name = word[0];
 
             if (state.expectTypeName) {
